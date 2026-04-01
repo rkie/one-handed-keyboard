@@ -1,0 +1,14 @@
+[meta]
+name = "Coder"
+version = "1"
+
+[macros]
+# Common coding snippets — invoked by name from the iPad app.
+arrow_fn  = "() => "
+todo      = "# TODO: "
+fixme     = "# FIXME: "
+log       = "print()"
+pdb       = "import pdb; pdb.set_trace()"
+main      = """if __name__ == "__main__":
+    main()
+"""

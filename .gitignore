@@ -1,0 +1,14 @@
+# Python
+companion/.venv/
+companion/__pycache__/
+companion/*.pyc
+companion/.pytest_cache/
+
+# Xcode / Swift
+ipad/*.xcodeproj/project.xcworkspace/
+ipad/DerivedData/
+ipad/*.xcuserstate
+ipad/.build/
+
+# macOS
+.DS_Store

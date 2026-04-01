@@ -1,0 +1,9 @@
+[meta]
+name = "Default"
+version = "1"
+
+[macros]
+# Add named text sequences here.
+# Invoke from the iPad app with a macro button.
+# Example:
+# hello = "Hello, world!"

@@ -1,0 +1,16 @@
+[project]
+name = "ohk-companion"
+version = "0.1.0"
+description = "One-Hand Keyboard — companion app for macOS and Windows"
+requires-python = ">=3.11"
+dependencies = [
+    "pynput>=1.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
