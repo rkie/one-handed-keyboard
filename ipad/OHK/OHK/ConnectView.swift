@@ -3,7 +3,7 @@
 import SwiftUI
 
 struct ConnectView: View {
-    @EnvironmentObject var connection: ConnectionManager
+    @Environment(ConnectionManager.self) var connection
     @State private var host = ""
 
     var body: some View {

@@ -3,7 +3,7 @@
 import SwiftUI
 
 struct KeyboardView: View {
-    @EnvironmentObject var connection: ConnectionManager
+    @Environment(ConnectionManager.self) var connection
     @State private var isTyping = false
 
     var body: some View {
@@ -40,7 +40,7 @@ struct KeyboardView: View {
                 VStack(spacing: 16) {
                     Image(systemName: isTyping ? "keyboard.fill" : "keyboard")
                         .font(.system(size: 52))
-                        .foregroundStyle(isTyping ? .tint : .secondary)
+                        .foregroundStyle(isTyping ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     Text(isTyping ? "Typing…" : "Tap to type")
                         .font(.title3)
                         .foregroundStyle(isTyping ? .primary : .secondary)

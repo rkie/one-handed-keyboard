@@ -1,10 +1,9 @@
-
 //  ContentView.swift
 
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject var connection: ConnectionManager
+    @Environment(ConnectionManager.self) var connection
 
     var body: some View {
         switch connection.status {

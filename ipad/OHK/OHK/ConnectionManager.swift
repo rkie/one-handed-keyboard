@@ -2,6 +2,7 @@
 
 import Foundation
 import Network
+import Observation
 
 enum ConnectionStatus {
     case disconnected
@@ -12,8 +13,9 @@ enum ConnectionStatus {
 }
 
 @MainActor
-class ConnectionManager: ObservableObject {
-    @Published var status: ConnectionStatus = .disconnected
+@Observable
+class ConnectionManager {
+    var status: ConnectionStatus = .disconnected
 
     private var connection: NWConnection?
     private var receiveBuffer = Data()
@@ -32,7 +34,7 @@ class ConnectionManager: ObservableObject {
         self.connection = conn
 
         conn.stateUpdateHandler = { [weak self] state in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 guard let self else { return }
                 switch state {
                 case .ready:
@@ -84,7 +86,7 @@ class ConnectionManager: ObservableObject {
 
     private func receiveLoop() {
         connection?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, error in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 guard let self else { return }
                 if let data {
                     self.receiveBuffer.append(data)
