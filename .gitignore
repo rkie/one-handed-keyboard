@@ -5,10 +5,10 @@ companion/*.pyc
 companion/.pytest_cache/
 
 # Xcode / Swift
-ipad/*.xcodeproj/project.xcworkspace/
-ipad/DerivedData/
-ipad/*.xcuserstate
-ipad/.build/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
 
 # macOS
 .DS_Store
