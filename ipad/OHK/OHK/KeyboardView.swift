@@ -5,6 +5,7 @@ import SwiftUI
 struct KeyboardView: View {
     @Environment(ConnectionManager.self) var connection
     @State private var isTyping = false
+    @AppStorage("keyboardMode") private var mode = "system"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,12 +14,12 @@ struct KeyboardView: View {
                 Text("OHK")
                     .font(.headline)
                 Spacer()
-                HStack(spacing: 6) {
-                    Circle().fill(.green).frame(width: 8, height: 8)
-                    Text("Connected")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                Picker("Mode", selection: $mode) {
+                    Text("System").tag("system")
+                    Text("One-hand").tag("oneHand")
                 }
+                .pickerStyle(.segmented)
+                .frame(width: 170)
                 Spacer()
                 Button("Disconnect") {
                     connection.disconnect()
@@ -31,9 +32,22 @@ struct KeyboardView: View {
 
             Divider()
 
+            if mode == "oneHand" {
+                OneHandKeyboard { key, modifiers in
+                    connection.sendKey(key, modifiers: modifiers)
+                }
+            } else {
+                systemKeyboardBody
+            }
+        }
+    }
+
+    // MARK: - System keyboard mode
+
+    private var systemKeyboardBody: some View {
+        VStack {
             Spacer()
 
-            // Tap-to-type area
             Button {
                 isTyping = true
             } label: {
@@ -52,12 +66,11 @@ struct KeyboardView: View {
                 .padding(.horizontal, 32)
             }
             .buttonStyle(.plain)
-            // Invisible capture field overlaid on the button
             .overlay {
                 KeyboardCapture(isActive: $isTyping) { key, modifiers in
                     connection.sendKey(key, modifiers: modifiers)
                 }
-                .frame(width: 1, height: 1)   // zero footprint; isActive drives focus
+                .frame(width: 1, height: 1)
                 .allowsHitTesting(false)
             }
 
