@@ -49,7 +49,8 @@ struct OneHandKeyboard: View {
 
         Button { tap(key) } label: {
             Text(label)
-                .font(.system(size: 20, weight: .medium, design: .rounded))
+                .font(.system(size: ["esc", "tab", "space"].contains(key) ? h * 0.22 : h * 0.4,
+                          weight: .medium, design: .rounded))
                 .frame(width: w, height: h)
                 .background(keyBg(key, special: special))
                 .foregroundStyle(key == "⇧" && shifted ? Color.white : Color.primary)
