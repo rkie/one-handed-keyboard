@@ -36,7 +36,6 @@ def handle_message(msg: dict, conn: socket.socket) -> None:
     elif msg_type == "key":
         key = msg.get("key", "")
         modifiers = msg.get("modifiers", [])
-        print(f"  key={key!r} modifiers={modifiers}")
         injector.inject_key(key, modifiers)
 
     elif msg_type == "macro":
