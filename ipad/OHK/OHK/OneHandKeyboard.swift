@@ -5,16 +5,27 @@ import SwiftUI
 struct OneHandKeyboard: View {
     let onKey: (String, [String]) -> Void
     @State private var shifted = false
+    @State private var showSpecial = false
 
-    private let rows: [[String]] = [
-        ["q", "w", "e", "r", "t"],
-        ["y", "u", "i", "o", "p"],
-        ["a", "s", "d", "f", "g"],
-        ["h", "j", "k", "l", "⌫"],
-        ["z", "x", "c", "v", "b"],
-        ["n", "m", "⇧", ",",  "."],
-        ["esc", "tab", "space", "↩"],
-    ]
+    private var rows: [[String]] {
+        showSpecial ? [
+            ["!", "@", "#", "$", "%"],
+            ["^", "&", "*", "(", ")"],
+            ["-", "_", "=", "+", "\\"],
+            ["|", ";", ":", "'", "⌫"],
+            ["`", "~", "[", "]", "{"],
+            ["}", "\"", "/", "?", "."],
+            ["abc", "tab", "space", "↩"],
+        ] : [
+            ["q", "w", "e", "r", "t"],
+            ["y", "u", "i", "o", "p"],
+            ["a", "s", "d", "f", "g"],
+            ["h", "j", "k", "l", "⌫"],
+            ["z", "x", "c", "v", "b"],
+            ["n", "m", "⇧", ",",  "."],
+            ["?123", "tab", "space", "↩"],
+        ]
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -41,7 +52,7 @@ struct OneHandKeyboard: View {
 
     @ViewBuilder
     private func keyButton(_ key: String, w: CGFloat, h: CGFloat) -> some View {
-        let special = ["⌫", "↩", "esc", "tab", "space", "⇧"].contains(key)
+        let special = ["⌫", "↩", "?123", "abc", "tab", "space", "⇧"].contains(key)
         let label: String = {
             guard key.count == 1, key.first?.isLetter == true else { return key }
             return shifted ? key.uppercased() : key
@@ -49,7 +60,7 @@ struct OneHandKeyboard: View {
 
         Button { tap(key) } label: {
             Text(label)
-                .font(.system(size: ["esc", "tab", "space"].contains(key) ? h * 0.22 : h * 0.4,
+                .font(.system(size: ["?123", "abc", "tab", "space"].contains(key) ? h * 0.22 : h * 0.4,
                           weight: .medium, design: .rounded))
                 .frame(width: w, height: h)
                 .background(keyBg(key, special: special))
@@ -69,7 +80,8 @@ struct OneHandKeyboard: View {
         case "⇧":     shifted.toggle()
         case "⌫":     onKey("backspace", [])
         case "↩":     onKey("return", [])
-        case "esc":   onKey("escape", [])
+        case "?123":  showSpecial = true
+        case "abc":   showSpecial = false
         case "tab":   onKey("tab", [])
         case "space": onKey(" ", [])
         default:
