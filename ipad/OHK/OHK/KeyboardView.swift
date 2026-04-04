@@ -17,9 +17,10 @@ struct KeyboardView: View {
                 Picker("Mode", selection: $mode) {
                     Text("System").tag("system")
                     Text("One-hand").tag("oneHand")
+                    Text("FrogPad").tag("frogpad")
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 170)
+                .frame(width: 260)
                 Spacer()
                 Button("Disconnect") {
                     connection.disconnect()
@@ -32,11 +33,16 @@ struct KeyboardView: View {
 
             Divider()
 
-            if mode == "oneHand" {
+            switch mode {
+            case "oneHand":
                 OneHandKeyboard { key, modifiers in
                     connection.sendKey(key, modifiers: modifiers)
                 }
-            } else {
+            case "frogpad":
+                FrogPadKeyboard { key, modifiers in
+                    connection.sendKey(key, modifiers: modifiers)
+                }
+            default:
                 systemKeyboardBody
             }
         }

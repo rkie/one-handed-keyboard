@@ -1,0 +1,466 @@
+// FrogPadKeyboard.swift
+// FrogPad-inspired chording keyboard (Left Hand Layout)
+//
+// Chord mechanic: Space held + letter tap → secondary (green) character.
+// Space + Symbol → comma. Space + Enter → period.
+// Shift: tap = one-shot, double-tap = caps lock, long-hold = backspace repeat.
+
+import SwiftUI
+import UIKit
+
+// MARK: - Mode
+
+enum FrogPadMode: Equatable {
+    case letter, symbol, number
+}
+
+// MARK: - Key Data (LHL, row-major 5×3)
+
+private struct FrogKey {
+    let letterPrimary: String    // tap alone in letter mode
+    let letterSecondary: String  // Space + tap in letter mode
+    let symbolPrimary: String    // tap alone in symbol mode
+    let symbolSecondary: String  // Space + tap in symbol mode
+    let numberPrimary: String    // tap alone in number mode
+}
+
+private let frogKeyData: [FrogKey] = [
+    // Row 0
+    .init(letterPrimary: "p", letterSecondary: "j",  symbolPrimary: ";",  symbolSecondary: "#",  numberPrimary: "-"),
+    .init(letterPrimary: "w", letterSecondary: "m",  symbolPrimary: ":",  symbolSecondary: "$",  numberPrimary: "7"),
+    .init(letterPrimary: "r", letterSecondary: "b",  symbolPrimary: "*",  symbolSecondary: "=",  numberPrimary: "8"),
+    .init(letterPrimary: "a", letterSecondary: "'",  symbolPrimary: "&",  symbolSecondary: "+",  numberPrimary: "9"),
+    .init(letterPrimary: "f", letterSecondary: "\t", symbolPrimary: "?",  symbolSecondary: "\t", numberPrimary: "*"),
+    // Row 1
+    .init(letterPrimary: "d", letterSecondary: "v",  symbolPrimary: "^",  symbolSecondary: "_",  numberPrimary: "+"),
+    .init(letterPrimary: "t", letterSecondary: "c",  symbolPrimary: "@",  symbolSecondary: "~",  numberPrimary: "4"),
+    .init(letterPrimary: "h", letterSecondary: "l",  symbolPrimary: "-",  symbolSecondary: "|",  numberPrimary: "5"),
+    .init(letterPrimary: "e", letterSecondary: "z",  symbolPrimary: "!",  symbolSecondary: "%",  numberPrimary: "6"),
+    .init(letterPrimary: "o", letterSecondary: "q",  symbolPrimary: "/",  symbolSecondary: "\\", numberPrimary: "/"),
+    // Row 2
+    .init(letterPrimary: "y", letterSecondary: "x",  symbolPrimary: "{",  symbolSecondary: "}",  numberPrimary: "0"),
+    .init(letterPrimary: "s", letterSecondary: "g",  symbolPrimary: "[",  symbolSecondary: "]",  numberPrimary: "1"),
+    .init(letterPrimary: "n", letterSecondary: "k",  symbolPrimary: "(",  symbolSecondary: ")",  numberPrimary: "2"),
+    .init(letterPrimary: "i", letterSecondary: "",   symbolPrimary: "<",  symbolSecondary: ">",  numberPrimary: "3"),
+    .init(letterPrimary: "u", letterSecondary: "",   symbolPrimary: "\"", symbolSecondary: "`",  numberPrimary: "."),
+]
+
+// Key index constants (letter keys are 0-14)
+private let kLetterCount  = 15
+private let kIdxShift     = 15
+private let kIdxBackspace = 16
+private let kIdxEnter     = 17
+private let kIdxSymbol    = 18
+private let kIdxNumber    = 19
+private let kIdxSpace     = 20
+private let kTotalKeys    = 21
+
+// MARK: - Layout
+
+private let kLetterCols   = 5
+private let kLetterRows   = 3
+private let kControlCols  = 6
+
+/// Computes key frames for a given view size. Indices 0-14 = letter keys,
+/// 15-20 = control keys (Shift, BkSp, Enter, Symbol, Number, Space).
+func frogPadKeyFrames(in size: CGSize) -> [CGRect] {
+    let pad: CGFloat = 8
+    let gap: CGFloat = 5
+    let totalRows = 4  // 3 letter rows + 1 control row
+
+    let keyW = (size.width  - pad * 2 - gap * CGFloat(kLetterCols - 1)) / CGFloat(kLetterCols)
+    let keyH = (size.height - pad * 2 - gap * CGFloat(totalRows - 1))   / CGFloat(totalRows)
+
+    var frames = [CGRect]()
+    frames.reserveCapacity(kTotalKeys)
+
+    // 15 letter keys (5×3)
+    for row in 0..<kLetterRows {
+        for col in 0..<kLetterCols {
+            let x = pad + CGFloat(col) * (keyW + gap)
+            let y = pad + CGFloat(row) * (keyH + gap)
+            frames.append(CGRect(x: x, y: y, width: keyW, height: keyH))
+        }
+    }
+
+    // 6 control keys in bottom row
+    let ctrlW = (size.width - pad * 2 - gap * CGFloat(kControlCols - 1)) / CGFloat(kControlCols)
+    let ctrlY = pad + CGFloat(kLetterRows) * (keyH + gap)
+    for col in 0..<kControlCols {
+        let x = pad + CGFloat(col) * (ctrlW + gap)
+        frames.append(CGRect(x: x, y: ctrlY, width: ctrlW, height: keyH))
+    }
+
+    return frames
+}
+
+// MARK: - UIKit Touch Handler
+
+protocol FrogPadTouchDelegate: AnyObject {
+    func frogPad(didFire idx: Int, chord: Bool)
+    func frogPad(activeKeysChanged keys: Set<Int>)
+}
+
+/// Transparent UIView that handles multitouch and detects Space+letter chords.
+final class FrogPadTouchView: UIView {
+    weak var delegate: FrogPadTouchDelegate?
+
+    private var touchMap: [UITouch: Int] = [:]
+    private var activeKeys: Set<Int> = []
+
+    // Chord state for Space modifier
+    private var spaceActive = false
+    private var chordedWithSpace: Set<Int> = []  // keys pressed (and not yet released) while Space was active
+    private var spaceChordFired = false            // any secondary output since Space went down
+
+    // Long-hold backspace from Shift key
+    private var shiftLongPressTimer: Timer?
+    private var backspaceRepeatTimer: Timer?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isMultipleTouchEnabled = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: Touches
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let frames = frogPadKeyFrames(in: bounds.size)
+        for touch in touches {
+            let pt = touch.location(in: self)
+            guard let idx = frames.indices.first(where: { frames[$0].contains(pt) }) else { continue }
+            touchMap[touch] = idx
+            activeKeys.insert(idx)
+
+            if idx == kIdxSpace {
+                spaceActive = true
+                spaceChordFired = false
+                // Any already-held keys become chorded
+                for k in activeKeys where k != kIdxSpace {
+                    chordedWithSpace.insert(k)
+                }
+            } else {
+                if spaceActive {
+                    chordedWithSpace.insert(idx)
+                }
+                if idx == kIdxShift {
+                    startShiftLongPress()
+                }
+            }
+        }
+        delegate?.frogPad(activeKeysChanged: activeKeys)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let frames = frogPadKeyFrames(in: bounds.size)
+        for touch in touches {
+            let pt = touch.location(in: self)
+            let idx = frames.indices.first(where: { frames[$0].contains(pt) }) ?? touchMap[touch]
+            guard let idx else { touchMap.removeValue(forKey: touch); continue }
+
+            activeKeys.remove(idx)
+
+            switch idx {
+            case kIdxSpace:
+                spaceActive = false
+                // Keys still in chordedWithSpace will fire chord when they lift.
+                // If nothing was chorded → fire space.
+                if !spaceChordFired && chordedWithSpace.isEmpty {
+                    delegate?.frogPad(didFire: kIdxSpace, chord: false)
+                }
+                // Reset; do NOT clear chordedWithSpace (remaining held keys still need it)
+                spaceChordFired = false
+
+            case kIdxShift:
+                cancelShiftLongPress()
+                delegate?.frogPad(didFire: kIdxShift, chord: false)
+
+            case kIdxBackspace:
+                delegate?.frogPad(didFire: kIdxBackspace, chord: false)
+
+            case kIdxEnter:
+                let isChord = chordedWithSpace.remove(kIdxEnter) != nil || spaceActive
+                if isChord { spaceChordFired = true }
+                delegate?.frogPad(didFire: kIdxEnter, chord: isChord)
+
+            case kIdxSymbol:
+                let isChord = chordedWithSpace.remove(kIdxSymbol) != nil || spaceActive
+                if isChord { spaceChordFired = true }
+                delegate?.frogPad(didFire: kIdxSymbol, chord: isChord)
+
+            case kIdxNumber:
+                delegate?.frogPad(didFire: kIdxNumber, chord: false)
+
+            case 0..<kLetterCount:
+                let isChord = chordedWithSpace.remove(idx) != nil || spaceActive
+                if isChord { spaceChordFired = true }
+                delegate?.frogPad(didFire: idx, chord: isChord)
+
+            default: break
+            }
+
+            touchMap.removeValue(forKey: touch)
+        }
+        delegate?.frogPad(activeKeysChanged: activeKeys)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            if let idx = touchMap[touch] {
+                activeKeys.remove(idx)
+                chordedWithSpace.remove(idx)
+                if idx == kIdxSpace { spaceActive = false }
+                if idx == kIdxShift { cancelShiftLongPress() }
+            }
+            touchMap.removeValue(forKey: touch)
+        }
+        delegate?.frogPad(activeKeysChanged: activeKeys)
+    }
+
+    // MARK: Shift long-press → backspace
+
+    private func startShiftLongPress() {
+        shiftLongPressTimer?.invalidate()
+        shiftLongPressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+            self?.beginBackspaceRepeat()
+        }
+    }
+
+    private func cancelShiftLongPress() {
+        shiftLongPressTimer?.invalidate()
+        shiftLongPressTimer = nil
+        backspaceRepeatTimer?.invalidate()
+        backspaceRepeatTimer = nil
+    }
+
+    private func beginBackspaceRepeat() {
+        delegate?.frogPad(didFire: kIdxBackspace, chord: false)
+        backspaceRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.delegate?.frogPad(didFire: kIdxBackspace, chord: false)
+        }
+    }
+}
+
+// MARK: - UIViewRepresentable Bridge
+
+struct FrogPadSurface: UIViewRepresentable {
+    var onFire: (Int, Bool) -> Void
+    var onActiveKeysChanged: (Set<Int>) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> FrogPadTouchView {
+        let v = FrogPadTouchView()
+        v.delegate = context.coordinator
+        return v
+    }
+
+    func updateUIView(_ uiView: FrogPadTouchView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: FrogPadTouchDelegate {
+        var parent: FrogPadSurface
+        init(_ p: FrogPadSurface) { parent = p }
+
+        func frogPad(didFire idx: Int, chord: Bool) {
+            parent.onFire(idx, chord)
+        }
+        func frogPad(activeKeysChanged keys: Set<Int>) {
+            parent.onActiveKeysChanged(keys)
+        }
+    }
+}
+
+// MARK: - FrogPad Keyboard View
+
+struct FrogPadKeyboard: View {
+    let onKey: (String, [String]) -> Void
+
+    @State private var mode: FrogPadMode = .letter
+    @State private var shifted = false
+    @State private var capsLock = false
+    @State private var shiftTapCount = 0
+    @State private var activeKeys: Set<Int> = []
+
+    private var isShifted: Bool { shifted || capsLock }
+    private var spaceHeld: Bool { activeKeys.contains(kIdxSpace) }
+
+    var body: some View {
+        GeometryReader { geo in
+            let frames = frogPadKeyFrames(in: geo.size)
+            ZStack(alignment: .topLeading) {
+                // Visual layer
+                ForEach(0..<kTotalKeys, id: \.self) { idx in
+                    keyCell(idx: idx, frame: frames[idx])
+                }
+                // Touch layer (transparent, handles multitouch)
+                FrogPadSurface { idx, chord in
+                    handleFire(idx: idx, chord: chord)
+                } onActiveKeysChanged: { keys in
+                    activeKeys = keys
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    // MARK: - Key Visuals
+
+    @ViewBuilder
+    private func keyCell(idx: Int, frame: CGRect) -> some View {
+        let pressed = activeKeys.contains(idx)
+        let (top, bot, botColor) = labels(for: idx)
+        let bg = background(for: idx, pressed: pressed)
+
+        ZStack {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(bg)
+
+            VStack(spacing: 1) {
+                Text(isShifted && idx < kLetterCount && mode == .letter ? top.uppercased() : top)
+                    .font(.system(size: frame.height * 0.32, weight: .medium, design: .rounded))
+                    .foregroundStyle(labelColor(for: idx, pressed: pressed))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                if !bot.isEmpty {
+                    Text(bot)
+                        .font(.system(size: frame.height * 0.20, weight: .regular, design: .rounded))
+                        .foregroundStyle(spaceHeld ? botColor.opacity(1.0) : botColor.opacity(0.7))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .frame(width: frame.width, height: frame.height)
+        .position(x: frame.midX, y: frame.midY)
+        .animation(.easeInOut(duration: 0.08), value: pressed)
+        .animation(.easeInOut(duration: 0.1), value: spaceHeld)
+    }
+
+    private func labels(for idx: Int) -> (top: String, bot: String, botColor: Color) {
+        if idx < kLetterCount {
+            let k = frogKeyData[idx]
+            switch mode {
+            case .letter:
+                let sec = k.letterSecondary == "\t" ? "⇥" : k.letterSecondary
+                return (k.letterPrimary, sec, .teal)
+            case .symbol:
+                let sec = k.symbolSecondary == "\t" ? "⇥" : k.symbolSecondary
+                return (k.symbolPrimary, sec, .teal)
+            case .number:
+                return (k.numberPrimary, "", .teal)
+            }
+        }
+        switch idx {
+        case kIdxShift:
+            if capsLock   { return ("⇪", "", .primary) }
+            if shifted     { return ("⇧", "", .primary) }
+            return ("⇧", "", .primary)
+        case kIdxBackspace: return ("⌫", "", .primary)
+        case kIdxEnter:     return ("↩", ".", .secondary)
+        case kIdxSymbol:
+            return (mode == .symbol ? "abc" : "Sym", ",", mode == .symbol ? .accentColor : .secondary)
+        case kIdxNumber:
+            return (mode == .number ? "abc" : "Num", "", mode == .number ? .accentColor : .secondary)
+        case kIdxSpace:     return ("space", "", .secondary)
+        default:            return ("", "", .secondary)
+        }
+    }
+
+    private func background(for idx: Int, pressed: Bool) -> Color {
+        if pressed { return Color.accentColor.opacity(0.4) }
+        if idx == kIdxShift && (shifted || capsLock) { return Color.accentColor.opacity(0.25) }
+        if idx == kIdxSymbol && mode == .symbol { return Color.accentColor.opacity(0.25) }
+        if idx == kIdxNumber && mode == .number { return Color.accentColor.opacity(0.25) }
+        if idx == kIdxSpace  { return Color.secondary.opacity(0.20) }
+        if idx >= kLetterCount { return Color.secondary.opacity(0.25) }
+        return Color.secondary.opacity(0.12)
+    }
+
+    private func labelColor(for idx: Int, pressed: Bool) -> Color {
+        pressed ? .white : .primary
+    }
+
+    // MARK: - Event Handling
+
+    private func handleFire(idx: Int, chord: Bool) {
+        switch idx {
+        // Shift: tap=one-shot, rapid double-tap=caps, long-hold fires backspace via timer
+        case kIdxShift:
+            if !shifted && !capsLock {
+                shifted = true
+                shiftTapCount = 1
+                // Schedule reset of shift if not used within 2s
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(2000))
+                    if shifted && !capsLock && shiftTapCount == 1 { shifted = false }
+                }
+            } else if shifted && !capsLock {
+                capsLock = true
+                shifted = false
+                shiftTapCount = 0
+            } else {
+                capsLock = false
+                shifted = false
+                shiftTapCount = 0
+            }
+
+        case kIdxBackspace:
+            onKey("backspace", [])
+
+        case kIdxEnter:
+            if chord {
+                onKey(".", [])  // Space+Enter = period
+            } else {
+                onKey("return", [])
+            }
+
+        case kIdxSymbol:
+            if chord {
+                onKey(",", [])  // Space+Symbol = comma
+            } else {
+                mode = (mode == .symbol) ? .letter : .symbol
+            }
+
+        case kIdxNumber:
+            mode = (mode == .number) ? .letter : .number
+
+        case kIdxSpace:
+            onKey(" ", [])
+
+        case 0..<kLetterCount:
+            let k = frogKeyData[idx]
+            var char: String
+            switch (mode, chord) {
+            case (.letter, false):
+                char = k.letterPrimary
+            case (.letter, true):
+                guard !k.letterSecondary.isEmpty else { return }
+                char = k.letterSecondary == "\t" ? "\t" : k.letterSecondary
+            case (.symbol, false):
+                char = k.symbolPrimary
+            case (.symbol, true):
+                char = k.symbolSecondary == "\t" ? "\t" : k.symbolSecondary
+            case (.number, _):
+                char = k.numberPrimary
+            }
+
+            if char == "\t" {
+                onKey("tab", [])
+            } else if mode == .letter && !chord {
+                let out = isShifted ? char.uppercased() : char
+                onKey(out, [])
+                if shifted { shifted = false; shiftTapCount = 0 }
+            } else {
+                onKey(char, [])
+                if shifted { shifted = false; shiftTapCount = 0 }
+            }
+
+        default: break
+        }
+    }
+}
