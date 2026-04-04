@@ -19,19 +19,28 @@ PROTOCOL_VERSION = "1"
 
 injector = Injector()
 active_layout: Layout | None = None
+paired = False
 
 
 def handle_message(msg: dict, conn: socket.socket) -> None:
+    global paired
     msg_type = msg.get("type")
 
     if msg_type == "pair_request":
         client_ver = msg.get("client_version", "?")
         pin = msg.get("pin", "????")
-        print(f"\n[pair] iPad requesting connection (protocol v{client_ver})")
-        print(f"[pair] PIN shown on iPad: {pin}  — press Enter to accept, or Ctrl+C to quit")
-        input()
-        server.send(conn, {"type": "pair_ack", "ok": True})
-        print("[pair] Paired. Ready to receive keystrokes.\n")
+        is_reconnect = msg.get("reconnect", False)
+
+        if paired or is_reconnect:
+            server.send(conn, {"type": "pair_ack", "ok": True})
+            print("[pair] iPad reconnected.")
+        else:
+            print(f"\n[pair] iPad requesting connection (protocol v{client_ver})")
+            print(f"[pair] PIN shown on iPad: {pin}  — press Enter to accept, or Ctrl+C to quit")
+            input()
+            server.send(conn, {"type": "pair_ack", "ok": True})
+            paired = True
+            print("[pair] Paired. Ready to receive keystrokes.\n")
 
     elif msg_type == "key":
         key = msg.get("key", "")

@@ -30,6 +30,13 @@ struct ConnectView: View {
                         .foregroundStyle(.red)
                 }
 
+            case .reconnecting(let attempt):
+                VStack(spacing: 16) {
+                    statusLabel("Reconnecting… (attempt \(attempt))", icon: "arrow.clockwise", spinning: true)
+                    Button("Cancel") { connection.disconnect() }
+                        .foregroundStyle(.red)
+                }
+
             case .pairing(let pin):
                 pairingView(pin: pin)
 

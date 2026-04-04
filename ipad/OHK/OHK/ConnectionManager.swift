@@ -9,6 +9,7 @@ enum ConnectionStatus {
     case connecting
     case pairing(pin: String)
     case connected
+    case reconnecting(attempt: Int)
     case failed(String)
 }
 
@@ -19,12 +20,35 @@ class ConnectionManager {
 
     private var connection: NWConnection?
     private var receiveBuffer = Data()
+    private var lastHost: String?
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectAttempt = 0
+    private var userInitiatedDisconnect = false
 
     // MARK: - Public API
 
     func connect(host: String) {
+        userInitiatedDisconnect = false
+        reconnectAttempt = 0
+        lastHost = host
+        startConnection(host: host)
+    }
+
+    func disconnect() {
+        userInitiatedDisconnect = true
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        connection?.cancel()
+        connection = nil
+        status = .disconnected
+    }
+
+    private func startConnection(host: String) {
         let pin = String(format: "%04d", Int.random(in: 0...9999))
-        status = .connecting
+        let isReconnect = reconnectAttempt > 0
+        if !isReconnect {
+            status = .connecting
+        }
 
         let endpoint = NWEndpoint.hostPort(
             host: NWEndpoint.Host(host),
@@ -38,17 +62,25 @@ class ConnectionManager {
                 guard let self else { return }
                 switch state {
                 case .ready:
+                    self.reconnectAttempt = 0
                     self.status = .pairing(pin: pin)
                     self.sendRaw(["type": "pair_request",
                                   "pin": pin,
-                                  "client_version": "1"])
+                                  "client_version": "1",
+                                  "reconnect": isReconnect])
                     self.receiveLoop()
-                case .failed(let error):
-                    self.status = .failed(error.localizedDescription)
+                case .failed:
                     self.connection = nil
+                    if !self.userInitiatedDisconnect {
+                        self.scheduleReconnect()
+                    } else {
+                        self.status = .disconnected
+                    }
                 case .cancelled:
-                    self.status = .disconnected
                     self.connection = nil
+                    if self.userInitiatedDisconnect {
+                        self.status = .disconnected
+                    }
                 default:
                     break
                 }
@@ -57,19 +89,27 @@ class ConnectionManager {
 
         conn.start(queue: .main)
 
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(10))
-            guard let self, case .connecting = self.status else { return }
-            self.status = .failed("Connection timed out")
-            conn.cancel()
-            self.connection = nil
+        if !isReconnect {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, case .connecting = self.status else { return }
+                self.connection?.cancel()
+                self.connection = nil
+                self.scheduleReconnect()
+            }
         }
     }
 
-    func disconnect() {
-        connection?.cancel()
-        connection = nil
-        status = .disconnected
+    private func scheduleReconnect() {
+        guard let host = lastHost, !userInitiatedDisconnect else { return }
+        reconnectAttempt += 1
+        let delay = min(30.0, pow(2.0, Double(reconnectAttempt - 1)) * 3.0) // 3, 6, 12, 24, 30…
+        status = .reconnecting(attempt: reconnectAttempt)
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled else { return }
+            self.startConnection(host: host)
+        }
     }
 
     func sendKey(_ key: String, modifiers: [String] = []) {
@@ -118,6 +158,7 @@ class ConnectionManager {
                 if msg["ok"] as? Bool == true {
                     status = .connected
                 } else {
+                    userInitiatedDisconnect = true  // don't auto-reconnect on explicit rejection
                     status = .failed("Companion rejected the connection")
                     connection?.cancel()
                 }
