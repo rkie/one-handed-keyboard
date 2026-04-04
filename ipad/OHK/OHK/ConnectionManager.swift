@@ -56,6 +56,14 @@ class ConnectionManager {
         }
 
         conn.start(queue: .main)
+
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard let self, case .connecting = self.status else { return }
+            self.status = .failed("Connection timed out")
+            conn.cancel()
+            self.connection = nil
+        }
     }
 
     func disconnect() {

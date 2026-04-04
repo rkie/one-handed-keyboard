@@ -4,7 +4,7 @@ import SwiftUI
 
 struct ConnectView: View {
     @Environment(ConnectionManager.self) var connection
-    @State private var host = ""
+    @AppStorage("lastHost") private var host = ""
 
     var body: some View {
         VStack(spacing: 32) {
@@ -24,7 +24,11 @@ struct ConnectView: View {
                 connectForm
 
             case .connecting:
-                statusLabel("Connecting…", icon: "network", spinning: true)
+                VStack(spacing: 16) {
+                    statusLabel("Connecting…", icon: "network", spinning: true)
+                    Button("Cancel") { connection.disconnect() }
+                        .foregroundStyle(.red)
+                }
 
             case .pairing(let pin):
                 pairingView(pin: pin)

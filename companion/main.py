@@ -70,7 +70,9 @@ def main() -> None:
     server = Server(HOST, PORT, handle_message)
     server.start()
 
-    local_ip = socket.gethostbyname(socket.gethostname())
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
     print(f"[main] Your IP address: {local_ip}  (enter this on the iPad)")
     print("[main] Waiting for iPad connection... (Ctrl+C to quit)\n")
 
