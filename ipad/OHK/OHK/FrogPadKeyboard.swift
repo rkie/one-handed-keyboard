@@ -497,13 +497,13 @@ struct FrogPadKeyboard: View {
 
             if char == "\t" {
                 onKey("tab", [])
-            } else if mode == .letter && !chord {
+            } else if mode == .letter {
                 let out = isShifted ? char.uppercased() : char
                 onKey(out, [])
-                if shifted { shifted = false; shiftTapCount = 0 }
+                if shifted && !chord { shifted = false; shiftTapCount = 0 }
             } else {
                 onKey(char, [])
-                if shifted { shifted = false; shiftTapCount = 0 }
+                if shifted && !chord { shifted = false; shiftTapCount = 0 }
             }
 
         default: break
