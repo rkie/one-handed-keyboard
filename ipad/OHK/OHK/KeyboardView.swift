@@ -46,6 +46,9 @@ struct KeyboardView: View {
                 systemKeyboardBody
             }
         }
+        .onChange(of: mode) { _, newMode in
+            lockOrientation(newMode == "frogpad" ? .landscape : .all)
+        }
     }
 
     // MARK: - System keyboard mode

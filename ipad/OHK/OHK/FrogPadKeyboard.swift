@@ -366,14 +366,14 @@ struct FrogPadKeyboard: View {
                 .fill(bg)
 
             VStack(spacing: 1) {
-                Text(isShifted && idx < kLetterCount && mode == .letter ? top.uppercased() : top)
+                Text(idx < kLetterCount && mode == .letter ? top.uppercased() : top)
                     .font(.system(size: refH * 0.32, weight: .medium, design: .rounded))
                     .foregroundStyle(labelColor(for: idx, pressed: pressed))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 if !bot.isEmpty {
-                    Text(bot)
-                        .font(.system(size: refH * 0.20, weight: .regular, design: .rounded))
+                    Text(idx < kLetterCount && mode == .letter ? bot.uppercased() : bot)
+                        .font(.system(size: refH * 0.32, weight: .regular, design: .rounded))
                         .foregroundStyle(spaceHeld ? botColor.opacity(1.0) : botColor.opacity(0.7))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
@@ -406,7 +406,7 @@ struct FrogPadKeyboard: View {
             if capsLock   { return ("⇪", "", .primary) }
             if shifted     { return ("⇧", "", .primary) }
             return ("⇧", "", .primary)
-        case kIdxBackspace: return ("⌫", "", .primary)
+        case kIdxBackspace: return ("⌫", ".", .secondary)
         case kIdxEnter:     return ("↩", ".", .secondary)
         case kIdxSymbol:
             return (mode == .symbol ? "abc" : "Sym", ",", mode == .symbol ? .accentColor : .secondary)
@@ -456,7 +456,11 @@ struct FrogPadKeyboard: View {
             }
 
         case kIdxBackspace:
-            onKey("backspace", [])
+            if chord {
+                onKey(".", [])  // Space+Backspace = full stop
+            } else {
+                onKey("backspace", [])
+            }
 
         case kIdxEnter:
             if chord {
