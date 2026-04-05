@@ -57,39 +57,63 @@ private let kTotalKeys    = 21
 
 // MARK: - Layout
 
-private let kLetterCols   = 5
-private let kLetterRows   = 3
-private let kControlCols  = 6
+private let kLetterCols      = 5
+private let kLetterRows      = 3
+private let kRightColW: CGFloat    = 110  // width of the Enter/Space right column
+private let kSpaceFootW: CGFloat   = 90   // how far Space's L-foot extends left into the bottom row
+
+/// The rect for the Space key's L-shaped foot (extends left from the right column along the bottom row).
+func frogPadSpaceFootFrame(in size: CGSize) -> CGRect {
+    let pad: CGFloat = 8
+    let gap: CGFloat = 5
+    let keyH = (size.height - pad * 2 - gap * 3) / 4  // 4 rows
+    let ctrlY = pad + CGFloat(kLetterRows) * (keyH + gap)
+    let rightX = size.width - pad - kRightColW
+    return CGRect(x: rightX - kSpaceFootW, y: ctrlY, width: kSpaceFootW, height: keyH)
+}
 
 /// Computes key frames for a given view size. Indices 0-14 = letter keys,
 /// 15-20 = control keys (Shift, BkSp, Enter, Symbol, Number, Space).
+///
+/// Layout: 5×3 letter grid + 4-key bottom row on the left,
+/// Enter (top 2 rows) + Space (bottom 2 rows) in a right column.
+/// Space also has an L-shaped foot (see frogPadSpaceFootFrame) handled separately.
 func frogPadKeyFrames(in size: CGSize) -> [CGRect] {
     let pad: CGFloat = 8
     let gap: CGFloat = 5
     let totalRows = 4  // 3 letter rows + 1 control row
 
-    let keyW = (size.width  - pad * 2 - gap * CGFloat(kLetterCols - 1)) / CGFloat(kLetterCols)
-    let keyH = (size.height - pad * 2 - gap * CGFloat(totalRows - 1))   / CGFloat(totalRows)
+    let letterGridW = size.width - pad * 2 - gap - kRightColW
+    let keyW = (letterGridW - gap * CGFloat(kLetterCols - 1)) / CGFloat(kLetterCols)
+    let keyH = (size.height - pad * 2 - gap * CGFloat(totalRows - 1)) / CGFloat(totalRows)
 
-    var frames = [CGRect]()
-    frames.reserveCapacity(kTotalKeys)
+    var frames = [CGRect](repeating: .zero, count: kTotalKeys)
 
     // 15 letter keys (5×3)
     for row in 0..<kLetterRows {
         for col in 0..<kLetterCols {
             let x = pad + CGFloat(col) * (keyW + gap)
             let y = pad + CGFloat(row) * (keyH + gap)
-            frames.append(CGRect(x: x, y: y, width: keyW, height: keyH))
+            frames[row * kLetterCols + col] = CGRect(x: x, y: y, width: keyW, height: keyH)
         }
     }
 
-    // 6 control keys in bottom row
-    let ctrlW = (size.width - pad * 2 - gap * CGFloat(kControlCols - 1)) / CGFloat(kControlCols)
+    // 4 control keys in bottom row: Shift, Backspace, Symbol, Number
+    // They share the left portion of the bottom row; Space's foot takes the rightmost kSpaceFootW.
+    let bottomCtrl = [kIdxShift, kIdxBackspace, kIdxSymbol, kIdxNumber]
+    let ctrlAvailW = letterGridW - kSpaceFootW - gap  // leave room for Space foot
+    let ctrlW = (ctrlAvailW - gap * CGFloat(bottomCtrl.count - 1)) / CGFloat(bottomCtrl.count)
     let ctrlY = pad + CGFloat(kLetterRows) * (keyH + gap)
-    for col in 0..<kControlCols {
+    for (col, idx) in bottomCtrl.enumerated() {
         let x = pad + CGFloat(col) * (ctrlW + gap)
-        frames.append(CGRect(x: x, y: ctrlY, width: ctrlW, height: keyH))
+        frames[idx] = CGRect(x: x, y: ctrlY, width: ctrlW, height: keyH)
     }
+
+    // Right column: Enter (top 2 rows) above Space (bottom 2 rows)
+    let rightX = size.width - pad - kRightColW
+    let tallH = 2 * keyH + gap
+    frames[kIdxEnter] = CGRect(x: rightX, y: pad,                    width: kRightColW, height: tallH)
+    frames[kIdxSpace] = CGRect(x: rightX, y: pad + 2 * (keyH + gap), width: kRightColW, height: tallH)
 
     return frames
 }
@@ -128,9 +152,12 @@ final class FrogPadTouchView: UIView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         let frames = frogPadKeyFrames(in: bounds.size)
+        let footFrame = frogPadSpaceFootFrame(in: bounds.size)
         for touch in touches {
             let pt = touch.location(in: self)
-            guard let idx = frames.indices.first(where: { frames[$0].contains(pt) }) else { continue }
+            var idx = frames.indices.first(where: { frames[$0].contains(pt) })
+            if idx == nil && footFrame.contains(pt) { idx = kIdxSpace }
+            guard let idx else { continue }
             touchMap[touch] = idx
             activeKeys.insert(idx)
 
@@ -155,9 +182,12 @@ final class FrogPadTouchView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         let frames = frogPadKeyFrames(in: bounds.size)
+        let footFrame = frogPadSpaceFootFrame(in: bounds.size)
         for touch in touches {
             let pt = touch.location(in: self)
-            let idx = frames.indices.first(where: { frames[$0].contains(pt) }) ?? touchMap[touch]
+            var resolved = frames.indices.first(where: { frames[$0].contains(pt) })
+            if resolved == nil && footFrame.contains(pt) { resolved = kIdxSpace }
+            let idx = resolved ?? touchMap[touch]
             guard let idx else { touchMap.removeValue(forKey: touch); continue }
 
             activeKeys.remove(idx)
@@ -291,11 +321,17 @@ struct FrogPadKeyboard: View {
     var body: some View {
         GeometryReader { geo in
             let frames = frogPadKeyFrames(in: geo.size)
+            let footFrame = frogPadSpaceFootFrame(in: geo.size)
+            let pad: CGFloat = 8
+            let gap: CGFloat = 5
+            let keyH = (geo.size.height - pad * 2 - gap * 3) / 4  // 4 rows
             ZStack(alignment: .topLeading) {
                 // Visual layer
                 ForEach(0..<kTotalKeys, id: \.self) { idx in
-                    keyCell(idx: idx, frame: frames[idx])
+                    keyCell(idx: idx, frame: frames[idx], refH: keyH)
                 }
+                // Space L-foot (same visual style as the Space key)
+                spaceFootCell(frame: footFrame)
                 // Touch layer (transparent, handles multitouch)
                 FrogPadSurface { idx, chord in
                     handleFire(idx: idx, chord: chord)
@@ -307,10 +343,20 @@ struct FrogPadKeyboard: View {
         }
     }
 
+    @ViewBuilder
+    private func spaceFootCell(frame: CGRect) -> some View {
+        let pressed = activeKeys.contains(kIdxSpace)
+        RoundedRectangle(cornerRadius: 10)
+            .fill(pressed ? Color.accentColor.opacity(0.4) : Color.secondary.opacity(0.20))
+            .frame(width: frame.width, height: frame.height)
+            .position(x: frame.midX, y: frame.midY)
+            .animation(.easeInOut(duration: 0.08), value: pressed)
+    }
+
     // MARK: - Key Visuals
 
     @ViewBuilder
-    private func keyCell(idx: Int, frame: CGRect) -> some View {
+    private func keyCell(idx: Int, frame: CGRect, refH: CGFloat) -> some View {
         let pressed = activeKeys.contains(idx)
         let (top, bot, botColor) = labels(for: idx)
         let bg = background(for: idx, pressed: pressed)
@@ -321,13 +367,13 @@ struct FrogPadKeyboard: View {
 
             VStack(spacing: 1) {
                 Text(isShifted && idx < kLetterCount && mode == .letter ? top.uppercased() : top)
-                    .font(.system(size: frame.height * 0.32, weight: .medium, design: .rounded))
+                    .font(.system(size: refH * 0.32, weight: .medium, design: .rounded))
                     .foregroundStyle(labelColor(for: idx, pressed: pressed))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 if !bot.isEmpty {
                     Text(bot)
-                        .font(.system(size: frame.height * 0.20, weight: .regular, design: .rounded))
+                        .font(.system(size: refH * 0.20, weight: .regular, design: .rounded))
                         .foregroundStyle(spaceHeld ? botColor.opacity(1.0) : botColor.opacity(0.7))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)

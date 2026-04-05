@@ -57,9 +57,9 @@ class ConnectionManager {
         let conn = NWConnection(to: endpoint, using: .tcp)
         self.connection = conn
 
-        conn.stateUpdateHandler = { [weak self] state in
+        conn.stateUpdateHandler = { [weak self, weak conn] state in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, let conn, self.connection === conn else { return }
                 switch state {
                 case .ready:
                     self.reconnectAttempt = 0
