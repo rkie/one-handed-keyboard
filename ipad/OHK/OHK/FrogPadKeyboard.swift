@@ -445,6 +445,14 @@ struct FrogPadKeyboard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(3)
             }
+
+            if idx == kIdxSpace {
+                Text("■")
+                    .font(.system(size: refH * 0.18, weight: .bold))
+                    .foregroundStyle(Color.teal.opacity(activeKeys.contains(kIdxSpace) ? 1.0 : 0.7))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(3)
+            }
         }
         .frame(width: frame.width, height: frame.height)
         .position(x: frame.midX, y: frame.midY)
