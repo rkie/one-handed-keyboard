@@ -69,6 +69,7 @@ private let kIdxHome       = 30
 private let kIdxCtrlToggle = 31
 private let kIdxAltToggle  = 32
 private let kIdxCmdToggle  = 33
+private let kIdxWinToggle  = 34
 
 // Num chord map: letter key index → virtual index
 private let kNumChordMap: [Int: Int] = [
@@ -85,6 +86,7 @@ private let kNumChordMap: [Int: Int] = [
     8:  kIdxCtrlToggle,
     7:  kIdxAltToggle,
     2:  kIdxCmdToggle,
+    16: kIdxWinToggle,
 ]
 
 // Labels shown in red on the keys
@@ -101,7 +103,8 @@ private let kNumChordLabels: [Int: String] = [
     3:  "Home",
     8:  "Ctrl",
     7:  "Alt/⌥",
-    2:  "Cmd/⌘",
+    2:  "⌘",
+    16: "⊞",
 ]
 
 // MARK: - Layout
@@ -272,7 +275,12 @@ final class FrogPadTouchView: UIView {
                 delegate?.frogPad(didFire: kIdxShift, chord: false)
 
             case kIdxBackspace:
-                delegate?.frogPad(didFire: kIdxBackspace, chord: false)
+                if let winIdx = kNumChordMap[kIdxBackspace], chordedWithNum.remove(kIdxBackspace) != nil {
+                    numChordFired = true
+                    delegate?.frogPad(didFire: winIdx, chord: false)
+                } else {
+                    delegate?.frogPad(didFire: kIdxBackspace, chord: false)
+                }
 
             case kIdxEnter:
                 let isChord = chordedWithSpace.remove(kIdxEnter) != nil || spaceActive
@@ -393,6 +401,7 @@ struct FrogPadKeyboard: View {
     @State private var ctrlActive = false
     @State private var altActive  = false
     @State private var cmdActive  = false
+    @State private var winActive  = false
 
     private var isShifted: Bool { shifted || capsLock }
     private var spaceHeld: Bool { activeKeys.contains(kIdxSpace) }
@@ -464,7 +473,8 @@ struct FrogPadKeyboard: View {
                 let isCtrlKey = (idx == 8)
                 let isAltKey  = (idx == 7)
                 let isCmdKey  = (idx == 2)
-                let modActive = (isCtrlKey && ctrlActive) || (isAltKey && altActive) || (isCmdKey && cmdActive)
+                let isWinKey  = (idx == kIdxBackspace)
+                let modActive = (isCtrlKey && ctrlActive) || (isAltKey && altActive) || (isCmdKey && cmdActive) || (isWinKey && winActive)
                 let lit = activeKeys.contains(kIdxNumber) || modActive
                 Text(label)
                     .font(.system(size: refH * 0.22, weight: modActive ? .heavy : .bold, design: .rounded))
@@ -496,6 +506,7 @@ struct FrogPadKeyboard: View {
         .animation(.easeInOut(duration: 0.15), value: ctrlActive)
         .animation(.easeInOut(duration: 0.15), value: altActive)
         .animation(.easeInOut(duration: 0.15), value: cmdActive)
+        .animation(.easeInOut(duration: 0.15), value: winActive)
     }
 
     private func labels(for idx: Int) -> (top: String, bot: String, botColor: Color) {
@@ -533,7 +544,8 @@ struct FrogPadKeyboard: View {
         if idx == kIdxShift && (shifted || capsLock) { return Color.accentColor.opacity(0.25) }
         if idx == 8 && ctrlActive { return Color.red.opacity(0.18) }
         if idx == 7 && altActive  { return Color.red.opacity(0.18) }
-        if idx == 2 && cmdActive  { return Color.red.opacity(0.18) }
+        if idx == 2 && cmdActive           { return Color.red.opacity(0.18) }
+        if idx == kIdxBackspace && winActive { return Color.red.opacity(0.18) }
         if idx == kIdxSymbol && mode == .symbol { return Color.accentColor.opacity(0.25) }
         if idx == kIdxNumber && mode == .number { return Color.accentColor.opacity(0.25) }
         if idx == kIdxSpace  { return Color.secondary.opacity(0.20) }
@@ -553,6 +565,7 @@ struct FrogPadKeyboard: View {
         if ctrlActive { mods.append("ctrl"); ctrlActive = false }
         if altActive  { mods.append("alt");  altActive  = false }
         if cmdActive  { mods.append("cmd");  cmdActive  = false }
+        if winActive  { mods.append("win");  winActive  = false }
         onKey(key, mods)
     }
 
@@ -646,6 +659,7 @@ struct FrogPadKeyboard: View {
         case kIdxCtrlToggle: ctrlActive.toggle()
         case kIdxAltToggle:  altActive.toggle()
         case kIdxCmdToggle:  cmdActive.toggle()
+        case kIdxWinToggle:  winActive.toggle()
 
         default: break
         }
