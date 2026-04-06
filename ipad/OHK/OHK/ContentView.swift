@@ -9,7 +9,7 @@ struct ContentView: View {
         switch connection.status {
         case .disconnected, .failed, .connecting, .pairing, .reconnecting:
             ConnectView()
-        case .connected:
+        case .connected, .demo:
             KeyboardView()
         }
     }

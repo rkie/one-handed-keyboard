@@ -11,6 +11,7 @@ enum ConnectionStatus {
     case connected
     case reconnecting(attempt: Int)
     case failed(String)
+    case demo
 }
 
 @MainActor
@@ -26,6 +27,10 @@ class ConnectionManager {
     private var userInitiatedDisconnect = false
 
     // MARK: - Public API
+
+    func enterDemo() {
+        status = .demo
+    }
 
     func connect(host: String) {
         userInitiatedDisconnect = false
@@ -120,6 +125,11 @@ class ConnectionManager {
     func sendMacro(_ name: String) {
         guard case .connected = status else { return }
         sendRaw(["type": "macro", "name": name])
+    }
+
+    var isDemo: Bool {
+        if case .demo = status { return true }
+        return false
     }
 
     // MARK: - Private

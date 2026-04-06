@@ -1,6 +1,16 @@
 //  OneHandKeyboard.swift
 
 import SwiftUI
+import UIKit
+
+private struct KeyPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1.0)
+            .brightness(configuration.isPressed ? 0.15 : 0)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
 
 struct OneHandKeyboard: View {
     let onKey: (String, [String]) -> Void
@@ -67,7 +77,7 @@ struct OneHandKeyboard: View {
                 .foregroundStyle(key == "⇧" && shifted ? Color.white : Color.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KeyPressStyle())
     }
 
     private func keyBg(_ key: String, special: Bool) -> Color {
@@ -76,6 +86,7 @@ struct OneHandKeyboard: View {
     }
 
     private func tap(_ key: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         switch key {
         case "⇧":     shifted.toggle()
         case "⌫":     onKey("backspace", [])

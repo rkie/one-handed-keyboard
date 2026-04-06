@@ -51,7 +51,7 @@ struct ConnectView: View {
                     connectForm
                 }
 
-            case .connected:
+            case .connected, .demo:
                 EmptyView()
             }
 
@@ -83,6 +83,15 @@ struct ConnectView: View {
                     .cornerRadius(10)
             }
             .disabled(host.isEmpty)
+
+            Button {
+                connection.enterDemo()
+            } label: {
+                Text("Try Demo")
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            }
+            .foregroundStyle(.secondary)
         }
     }
 

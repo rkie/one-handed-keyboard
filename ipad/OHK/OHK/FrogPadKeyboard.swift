@@ -158,6 +158,7 @@ final class FrogPadTouchView: UIView {
             var idx = frames.indices.first(where: { frames[$0].contains(pt) })
             if idx == nil && footFrame.contains(pt) { idx = kIdxSpace }
             guard let idx else { continue }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             touchMap[touch] = idx
             activeKeys.insert(idx)
 

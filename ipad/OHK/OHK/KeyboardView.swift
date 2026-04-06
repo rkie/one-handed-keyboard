@@ -22,11 +22,18 @@ struct KeyboardView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 260)
                 Spacer()
-                Button("Disconnect") {
-                    connection.disconnect()
+                if connection.isDemo {
+                    Button("Connect") {
+                        connection.disconnect()
+                    }
+                    .font(.subheadline)
+                } else {
+                    Button("Disconnect") {
+                        connection.disconnect()
+                    }
+                    .foregroundStyle(.red)
+                    .font(.subheadline)
                 }
-                .foregroundStyle(.red)
-                .font(.subheadline)
             }
             .padding()
             .background(Color(.systemBackground))
