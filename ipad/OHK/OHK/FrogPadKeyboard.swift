@@ -67,6 +67,7 @@ private let kIdxDelete     = 28
 private let kIdxEscape     = 29
 private let kIdxHome       = 30
 private let kIdxCtrlToggle = 31
+private let kIdxAltToggle  = 32
 
 // Num chord map: letter key index → virtual index
 private let kNumChordMap: [Int: Int] = [
@@ -81,6 +82,7 @@ private let kNumChordMap: [Int: Int] = [
     4:  kIdxEscape,
     3:  kIdxHome,
     8:  kIdxCtrlToggle,
+    7:  kIdxAltToggle,
 ]
 
 // Labels shown in red on the keys
@@ -96,6 +98,7 @@ private let kNumChordLabels: [Int: String] = [
     4:  "Esc",
     3:  "Home",
     8:  "Ctrl",
+    7:  "Alt/⌥",
 ]
 
 // MARK: - Layout
@@ -385,6 +388,7 @@ struct FrogPadKeyboard: View {
     @State private var shiftTapCount = 0
     @State private var activeKeys: Set<Int> = []
     @State private var ctrlActive = false
+    @State private var altActive  = false
 
     private var isShifted: Bool { shifted || capsLock }
     private var spaceHeld: Bool { activeKeys.contains(kIdxSpace) }
@@ -454,9 +458,11 @@ struct FrogPadKeyboard: View {
 
             if let label = kNumChordLabels[idx] {
                 let isCtrlKey = (idx == 8)
-                let lit = activeKeys.contains(kIdxNumber) || (isCtrlKey && ctrlActive)
+                let isAltKey  = (idx == 7)
+                let modActive = (isCtrlKey && ctrlActive) || (isAltKey && altActive)
+                let lit = activeKeys.contains(kIdxNumber) || modActive
                 Text(label)
-                    .font(.system(size: refH * 0.22, weight: isCtrlKey && ctrlActive ? .heavy : .bold, design: .rounded))
+                    .font(.system(size: refH * 0.22, weight: modActive ? .heavy : .bold, design: .rounded))
                     .foregroundStyle(Color.red.opacity(lit ? 1.0 : 0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(3)
@@ -483,6 +489,7 @@ struct FrogPadKeyboard: View {
         .animation(.easeInOut(duration: 0.08), value: pressed)
         .animation(.easeInOut(duration: 0.1), value: spaceHeld)
         .animation(.easeInOut(duration: 0.15), value: ctrlActive)
+        .animation(.easeInOut(duration: 0.15), value: altActive)
     }
 
     private func labels(for idx: Int) -> (top: String, bot: String, botColor: Color) {
@@ -519,6 +526,7 @@ struct FrogPadKeyboard: View {
         if pressed { return Color.accentColor.opacity(0.4) }
         if idx == kIdxShift && (shifted || capsLock) { return Color.accentColor.opacity(0.25) }
         if idx == 8 && ctrlActive { return Color.red.opacity(0.18) }
+        if idx == 7 && altActive  { return Color.red.opacity(0.18) }
         if idx == kIdxSymbol && mode == .symbol { return Color.accentColor.opacity(0.25) }
         if idx == kIdxNumber && mode == .number { return Color.accentColor.opacity(0.25) }
         if idx == kIdxSpace  { return Color.secondary.opacity(0.20) }
@@ -532,10 +540,11 @@ struct FrogPadKeyboard: View {
 
     // MARK: - Event Handling
 
-    /// Sends a key, automatically prepending "ctrl" if ctrl is active, then deactivates ctrl.
+    /// Sends a key, applying any active sticky modifiers, then deactivates them.
     private func emit(_ key: String, _ modifiers: [String] = []) {
         var mods = modifiers
         if ctrlActive { mods.append("ctrl"); ctrlActive = false }
+        if altActive  { mods.append("alt");  altActive  = false }
         onKey(key, mods)
     }
 
@@ -627,6 +636,7 @@ struct FrogPadKeyboard: View {
         case kIdxEscape:     emit("escape")
         case kIdxHome:       emit("home")
         case kIdxCtrlToggle: ctrlActive.toggle()
+        case kIdxAltToggle:  altActive.toggle()
 
         default: break
         }
