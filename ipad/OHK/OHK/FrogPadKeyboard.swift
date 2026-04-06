@@ -62,6 +62,10 @@ private let kIdxArrowLeft  = 23
 private let kIdxArrowRight = 24
 private let kIdxPageUp     = 25
 private let kIdxPageDown   = 26
+private let kIdxNumBkSpc   = 27
+private let kIdxDelete     = 28
+private let kIdxEscape     = 29
+private let kIdxHome       = 30
 
 // Num chord map: letter key index → virtual index
 private let kNumChordMap: [Int: Int] = [
@@ -71,6 +75,10 @@ private let kNumChordMap: [Int: Int] = [
     12: kIdxArrowRight,
     0:  kIdxPageUp,
     5:  kIdxPageDown,
+    13: kIdxNumBkSpc,
+    14: kIdxDelete,
+    4:  kIdxEscape,
+    3:  kIdxHome,
 ]
 
 // Labels shown in red on the keys
@@ -81,6 +89,10 @@ private let kArrowLabels: [Int: String] = [
     12: "→",
     0:  "PgUp",
     5:  "PgDn",
+    13: "BkSpc",
+    14: "Del",
+    4:  "Esc",
+    3:  "Home",
 ]
 
 // MARK: - Layout
@@ -595,6 +607,10 @@ struct FrogPadKeyboard: View {
         case kIdxArrowRight: onKey("right", [])
         case kIdxPageUp:     onKey("pageup", [])
         case kIdxPageDown:   onKey("pagedown", [])
+        case kIdxNumBkSpc:   onKey("backspace", [])
+        case kIdxDelete:     onKey("delete", [])
+        case kIdxEscape:     onKey("escape", [])
+        case kIdxHome:       onKey("home", [])
 
         default: break
         }
