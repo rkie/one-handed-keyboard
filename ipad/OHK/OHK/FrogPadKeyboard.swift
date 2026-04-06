@@ -60,21 +60,27 @@ private let kIdxArrowUp    = 21
 private let kIdxArrowDown  = 22
 private let kIdxArrowLeft  = 23
 private let kIdxArrowRight = 24
+private let kIdxPageUp     = 25
+private let kIdxPageDown   = 26
 
-// Num chord map: letter key index → arrow index
+// Num chord map: letter key index → virtual index
 private let kNumChordMap: [Int: Int] = [
     6:  kIdxArrowUp,
     10: kIdxArrowLeft,
     11: kIdxArrowDown,
     12: kIdxArrowRight,
+    0:  kIdxPageUp,
+    5:  kIdxPageDown,
 ]
 
-// Arrow symbols shown in red on the keys
+// Labels shown in red on the keys
 private let kArrowLabels: [Int: String] = [
     6:  "↑",
     10: "←",
     11: "↓",
     12: "→",
+    0:  "PgUp",
+    5:  "PgDn",
 ]
 
 // MARK: - Layout
@@ -587,6 +593,8 @@ struct FrogPadKeyboard: View {
         case kIdxArrowDown:  onKey("down", [])
         case kIdxArrowLeft:  onKey("left", [])
         case kIdxArrowRight: onKey("right", [])
+        case kIdxPageUp:     onKey("pageup", [])
+        case kIdxPageDown:   onKey("pagedown", [])
 
         default: break
         }
