@@ -66,6 +66,7 @@ private let kIdxNumBkSpc   = 27
 private let kIdxDelete     = 28
 private let kIdxEscape     = 29
 private let kIdxHome       = 30
+private let kIdxCtrlToggle = 31
 
 // Num chord map: letter key index → virtual index
 private let kNumChordMap: [Int: Int] = [
@@ -79,10 +80,11 @@ private let kNumChordMap: [Int: Int] = [
     14: kIdxDelete,
     4:  kIdxEscape,
     3:  kIdxHome,
+    8:  kIdxCtrlToggle,
 ]
 
 // Labels shown in red on the keys
-private let kArrowLabels: [Int: String] = [
+private let kNumChordLabels: [Int: String] = [
     6:  "↑",
     10: "←",
     11: "↓",
@@ -93,6 +95,7 @@ private let kArrowLabels: [Int: String] = [
     14: "Del",
     4:  "Esc",
     3:  "Home",
+    8:  "Ctrl",
 ]
 
 // MARK: - Layout
@@ -381,6 +384,7 @@ struct FrogPadKeyboard: View {
     @State private var capsLock = false
     @State private var shiftTapCount = 0
     @State private var activeKeys: Set<Int> = []
+    @State private var ctrlActive = false
 
     private var isShifted: Bool { shifted || capsLock }
     private var spaceHeld: Bool { activeKeys.contains(kIdxSpace) }
@@ -448,10 +452,12 @@ struct FrogPadKeyboard: View {
             }
             .padding(.horizontal, 4)
 
-            if let arrow = kArrowLabels[idx] {
-                Text(arrow)
-                    .font(.system(size: refH * 0.22, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.red.opacity(activeKeys.contains(kIdxNumber) ? 1.0 : 0.7))
+            if let label = kNumChordLabels[idx] {
+                let isCtrlKey = (idx == 8)
+                let lit = activeKeys.contains(kIdxNumber) || (isCtrlKey && ctrlActive)
+                Text(label)
+                    .font(.system(size: refH * 0.22, weight: isCtrlKey && ctrlActive ? .heavy : .bold, design: .rounded))
+                    .foregroundStyle(Color.red.opacity(lit ? 1.0 : 0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(3)
             }
@@ -476,6 +482,7 @@ struct FrogPadKeyboard: View {
         .position(x: frame.midX, y: frame.midY)
         .animation(.easeInOut(duration: 0.08), value: pressed)
         .animation(.easeInOut(duration: 0.1), value: spaceHeld)
+        .animation(.easeInOut(duration: 0.15), value: ctrlActive)
     }
 
     private func labels(for idx: Int) -> (top: String, bot: String, botColor: Color) {
@@ -511,6 +518,7 @@ struct FrogPadKeyboard: View {
     private func background(for idx: Int, pressed: Bool) -> Color {
         if pressed { return Color.accentColor.opacity(0.4) }
         if idx == kIdxShift && (shifted || capsLock) { return Color.accentColor.opacity(0.25) }
+        if idx == 8 && ctrlActive { return Color.red.opacity(0.18) }
         if idx == kIdxSymbol && mode == .symbol { return Color.accentColor.opacity(0.25) }
         if idx == kIdxNumber && mode == .number { return Color.accentColor.opacity(0.25) }
         if idx == kIdxSpace  { return Color.secondary.opacity(0.20) }
@@ -523,6 +531,13 @@ struct FrogPadKeyboard: View {
     }
 
     // MARK: - Event Handling
+
+    /// Sends a key, automatically prepending "ctrl" if ctrl is active, then deactivates ctrl.
+    private func emit(_ key: String, _ modifiers: [String] = []) {
+        var mods = modifiers
+        if ctrlActive { mods.append("ctrl"); ctrlActive = false }
+        onKey(key, mods)
+    }
 
     private func handleFire(idx: Int, chord: Bool) {
         switch idx {
@@ -548,21 +563,21 @@ struct FrogPadKeyboard: View {
 
         case kIdxBackspace:
             if chord {
-                onKey(".", [])  // Space+Backspace = full stop
+                emit(".")   // Space+Backspace = full stop
             } else {
-                onKey("backspace", [])
+                emit("backspace")
             }
 
         case kIdxEnter:
             if chord {
-                onKey(".", [])  // Space+Enter = period
+                emit(".")   // Space+Enter = period
             } else {
-                onKey("return", [])
+                emit("return")
             }
 
         case kIdxSymbol:
             if chord {
-                onKey(",", [])  // Space+Symbol = comma
+                emit(",")   // Space+Symbol = comma
             } else {
                 mode = (mode == .symbol) ? .letter : .symbol
             }
@@ -571,7 +586,7 @@ struct FrogPadKeyboard: View {
             mode = (mode == .number) ? .letter : .number
 
         case kIdxSpace:
-            onKey(" ", [])
+            emit(" ")
 
         case 0..<kLetterCount:
             let k = frogKeyData[idx]
@@ -591,26 +606,27 @@ struct FrogPadKeyboard: View {
             }
 
             if char == "\t" {
-                onKey("tab", [])
+                emit("tab")
             } else if mode == .letter {
                 let out = isShifted ? char.uppercased() : char
-                onKey(out, [])
+                emit(out)
                 if shifted && !chord { shifted = false; shiftTapCount = 0 }
             } else {
-                onKey(char, [])
+                emit(char)
                 if shifted && !chord { shifted = false; shiftTapCount = 0 }
             }
 
-        case kIdxArrowUp:    onKey("up", [])
-        case kIdxArrowDown:  onKey("down", [])
-        case kIdxArrowLeft:  onKey("left", [])
-        case kIdxArrowRight: onKey("right", [])
-        case kIdxPageUp:     onKey("pageup", [])
-        case kIdxPageDown:   onKey("pagedown", [])
-        case kIdxNumBkSpc:   onKey("backspace", [])
-        case kIdxDelete:     onKey("delete", [])
-        case kIdxEscape:     onKey("escape", [])
-        case kIdxHome:       onKey("home", [])
+        case kIdxArrowUp:    emit("up")
+        case kIdxArrowDown:  emit("down")
+        case kIdxArrowLeft:  emit("left")
+        case kIdxArrowRight: emit("right")
+        case kIdxPageUp:     emit("pageup")
+        case kIdxPageDown:   emit("pagedown")
+        case kIdxNumBkSpc:   emit("backspace")
+        case kIdxDelete:     emit("delete")
+        case kIdxEscape:     emit("escape")
+        case kIdxHome:       emit("home")
+        case kIdxCtrlToggle: ctrlActive.toggle()
 
         default: break
         }
