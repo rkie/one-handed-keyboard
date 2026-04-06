@@ -55,6 +55,28 @@ private let kIdxNumber    = 19
 private let kIdxSpace     = 20
 private let kTotalKeys    = 21
 
+// Virtual indices for Num+letter chords (not drawn as separate keys)
+private let kIdxArrowUp    = 21
+private let kIdxArrowDown  = 22
+private let kIdxArrowLeft  = 23
+private let kIdxArrowRight = 24
+
+// Num chord map: letter key index → arrow index
+private let kNumChordMap: [Int: Int] = [
+    6:  kIdxArrowUp,
+    10: kIdxArrowLeft,
+    11: kIdxArrowDown,
+    12: kIdxArrowRight,
+]
+
+// Arrow symbols shown in red on the keys
+private let kArrowLabels: [Int: String] = [
+    6:  "↑",
+    10: "←",
+    11: "↓",
+    12: "→",
+]
+
 // MARK: - Layout
 
 private let kLetterCols      = 5
@@ -137,6 +159,11 @@ final class FrogPadTouchView: UIView {
     private var chordedWithSpace: Set<Int> = []  // keys pressed (and not yet released) while Space was active
     private var spaceChordFired = false            // any secondary output since Space went down
 
+    // Chord state for Num modifier
+    private var numActive = false
+    private var chordedWithNum: Set<Int> = []
+    private var numChordFired = false
+
     // Long-hold backspace from Shift key
     private var shiftLongPressTimer: Timer?
     private var backspaceRepeatTimer: Timer?
@@ -169,9 +196,18 @@ final class FrogPadTouchView: UIView {
                 for k in activeKeys where k != kIdxSpace {
                     chordedWithSpace.insert(k)
                 }
+            } else if idx == kIdxNumber {
+                numActive = true
+                numChordFired = false
+                for k in activeKeys where k != kIdxNumber {
+                    if kNumChordMap[k] != nil { chordedWithNum.insert(k) }
+                }
             } else {
                 if spaceActive {
                     chordedWithSpace.insert(idx)
+                }
+                if numActive, kNumChordMap[idx] != nil {
+                    chordedWithNum.insert(idx)
                 }
                 if idx == kIdxShift {
                     startShiftLongPress()
@@ -222,12 +258,22 @@ final class FrogPadTouchView: UIView {
                 delegate?.frogPad(didFire: kIdxSymbol, chord: isChord)
 
             case kIdxNumber:
-                delegate?.frogPad(didFire: kIdxNumber, chord: false)
+                numActive = false
+                if !numChordFired && chordedWithNum.isEmpty {
+                    delegate?.frogPad(didFire: kIdxNumber, chord: false)
+                }
+                numChordFired = false
+                chordedWithNum.removeAll()
 
             case 0..<kLetterCount:
-                let isChord = chordedWithSpace.remove(idx) != nil || spaceActive
-                if isChord { spaceChordFired = true }
-                delegate?.frogPad(didFire: idx, chord: isChord)
+                if let arrowIdx = kNumChordMap[idx], chordedWithNum.remove(idx) != nil {
+                    numChordFired = true
+                    delegate?.frogPad(didFire: arrowIdx, chord: false)
+                } else {
+                    let isChord = chordedWithSpace.remove(idx) != nil || spaceActive
+                    if isChord { spaceChordFired = true }
+                    delegate?.frogPad(didFire: idx, chord: isChord)
+                }
 
             default: break
             }
@@ -242,7 +288,9 @@ final class FrogPadTouchView: UIView {
             if let idx = touchMap[touch] {
                 activeKeys.remove(idx)
                 chordedWithSpace.remove(idx)
+                chordedWithNum.remove(idx)
                 if idx == kIdxSpace { spaceActive = false }
+                if idx == kIdxNumber { numActive = false; numChordFired = false }
                 if idx == kIdxShift { cancelShiftLongPress() }
             }
             touchMap.removeValue(forKey: touch)
@@ -381,6 +429,14 @@ struct FrogPadKeyboard: View {
                 }
             }
             .padding(.horizontal, 4)
+
+            if let arrow = kArrowLabels[idx] {
+                Text(arrow)
+                    .font(.system(size: refH * 0.22, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.red.opacity(activeKeys.contains(kIdxNumber) ? 1.0 : 0.7))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(3)
+            }
         }
         .frame(width: frame.width, height: frame.height)
         .position(x: frame.midX, y: frame.midY)
@@ -510,6 +566,11 @@ struct FrogPadKeyboard: View {
                 onKey(char, [])
                 if shifted && !chord { shifted = false; shiftTapCount = 0 }
             }
+
+        case kIdxArrowUp:    onKey("up", [])
+        case kIdxArrowDown:  onKey("down", [])
+        case kIdxArrowLeft:  onKey("left", [])
+        case kIdxArrowRight: onKey("right", [])
 
         default: break
         }
