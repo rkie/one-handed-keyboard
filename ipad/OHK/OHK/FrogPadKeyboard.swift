@@ -68,6 +68,7 @@ private let kIdxEscape     = 29
 private let kIdxHome       = 30
 private let kIdxCtrlToggle = 31
 private let kIdxAltToggle  = 32
+private let kIdxCmdToggle  = 33
 
 // Num chord map: letter key index → virtual index
 private let kNumChordMap: [Int: Int] = [
@@ -83,6 +84,7 @@ private let kNumChordMap: [Int: Int] = [
     3:  kIdxHome,
     8:  kIdxCtrlToggle,
     7:  kIdxAltToggle,
+    2:  kIdxCmdToggle,
 ]
 
 // Labels shown in red on the keys
@@ -99,6 +101,7 @@ private let kNumChordLabels: [Int: String] = [
     3:  "Home",
     8:  "Ctrl",
     7:  "Alt/⌥",
+    2:  "Cmd/⌘",
 ]
 
 // MARK: - Layout
@@ -389,6 +392,7 @@ struct FrogPadKeyboard: View {
     @State private var activeKeys: Set<Int> = []
     @State private var ctrlActive = false
     @State private var altActive  = false
+    @State private var cmdActive  = false
 
     private var isShifted: Bool { shifted || capsLock }
     private var spaceHeld: Bool { activeKeys.contains(kIdxSpace) }
@@ -459,7 +463,8 @@ struct FrogPadKeyboard: View {
             if let label = kNumChordLabels[idx] {
                 let isCtrlKey = (idx == 8)
                 let isAltKey  = (idx == 7)
-                let modActive = (isCtrlKey && ctrlActive) || (isAltKey && altActive)
+                let isCmdKey  = (idx == 2)
+                let modActive = (isCtrlKey && ctrlActive) || (isAltKey && altActive) || (isCmdKey && cmdActive)
                 let lit = activeKeys.contains(kIdxNumber) || modActive
                 Text(label)
                     .font(.system(size: refH * 0.22, weight: modActive ? .heavy : .bold, design: .rounded))
@@ -490,6 +495,7 @@ struct FrogPadKeyboard: View {
         .animation(.easeInOut(duration: 0.1), value: spaceHeld)
         .animation(.easeInOut(duration: 0.15), value: ctrlActive)
         .animation(.easeInOut(duration: 0.15), value: altActive)
+        .animation(.easeInOut(duration: 0.15), value: cmdActive)
     }
 
     private func labels(for idx: Int) -> (top: String, bot: String, botColor: Color) {
@@ -527,6 +533,7 @@ struct FrogPadKeyboard: View {
         if idx == kIdxShift && (shifted || capsLock) { return Color.accentColor.opacity(0.25) }
         if idx == 8 && ctrlActive { return Color.red.opacity(0.18) }
         if idx == 7 && altActive  { return Color.red.opacity(0.18) }
+        if idx == 2 && cmdActive  { return Color.red.opacity(0.18) }
         if idx == kIdxSymbol && mode == .symbol { return Color.accentColor.opacity(0.25) }
         if idx == kIdxNumber && mode == .number { return Color.accentColor.opacity(0.25) }
         if idx == kIdxSpace  { return Color.secondary.opacity(0.20) }
@@ -545,6 +552,7 @@ struct FrogPadKeyboard: View {
         var mods = modifiers
         if ctrlActive { mods.append("ctrl"); ctrlActive = false }
         if altActive  { mods.append("alt");  altActive  = false }
+        if cmdActive  { mods.append("cmd");  cmdActive  = false }
         onKey(key, mods)
     }
 
@@ -637,6 +645,7 @@ struct FrogPadKeyboard: View {
         case kIdxHome:       emit("home")
         case kIdxCtrlToggle: ctrlActive.toggle()
         case kIdxAltToggle:  altActive.toggle()
+        case kIdxCmdToggle:  cmdActive.toggle()
 
         default: break
         }
